@@ -207,7 +207,7 @@ struct DiaryView: View {
 }
 
 extension View {
-    func cardStyle() -> some View { background(Color(uiColor:.secondaryGroupedBackground),in:RoundedRectangle(cornerRadius:20)) }
+    func cardStyle() -> some View { background(Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:20)) }
 }
 
 struct EventEditor: View {
