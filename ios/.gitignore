@@ -1,0 +1,10 @@
+.build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.ipa
+*.xcarchive
+*.p12
+*.mobileprovision
+DiarioBimbi-backup*.json
+DiarioCacca-storico*.json
