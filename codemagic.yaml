@@ -1,0 +1,72 @@
+# Avvio manuale; niente build automatiche da PR o dalla PWA main.
+workflows:
+  diario-testflight:
+    name: Diario Bimbi - TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 25
+    environment:
+      xcode: latest
+      groups:
+        - apple_signing
+      vars:
+        APP_BUNDLE_ID: "com.gmigazzi.diariobimbi"
+    scripts:
+      - name: Controlla configurazione e verifica migrazione
+        script: |
+          #!/bin/bash
+          set -euo pipefail
+          [[ "${CM_BRANCH:-}" == "ios/diario-bimbi-v1" && "${CM_PULL_REQUEST:-false}" != true ]] || { echo "Distribuzione consentita solo dal ramo iOS"; exit 1; }
+          for name in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY; do
+            [[ -n "${!name:-}" ]] || { echo "Manca la variabile $name nel gruppo apple_signing"; exit 1; }
+          done
+          team=$(printf '%s' "$APPLE_TEAM_ID" | tr -d '[:space:]')
+          kid=$(printf '%s' "$ASC_KEY_ID" | tr -d '[:space:]')
+          issuer=$(printf '%s' "$ASC_ISSUER_ID" | tr -d '[:space:]')
+          [[ "$team" =~ ^[A-Z0-9]{10}$ ]] || { echo "APPLE_TEAM_ID non valido"; exit 1; }
+          [[ "$kid" =~ ^[A-Z0-9]{10}$ ]] || { echo "ASC_KEY_ID non valido"; exit 1; }
+          [[ "$issuer" =~ ^[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$ ]] || { echo "ASC_ISSUER_ID non valido"; exit 1; }
+          printf '%s\n' "$ASC_PRIVATE_KEY" | tr -d '\r' | openssl pkey -noout -passin pass: >/dev/null 2>&1 || { echo "ASC_PRIVATE_KEY non valida"; exit 1; }
+          xcodebuild -version
+          mkdir -p "$CM_BUILD_OUTPUT_DIR"
+          node ios/tools/test-legacy-export.cjs
+          swift test --package-path ios 2>&1 | tee "$CM_BUILD_OUTPUT_DIR/swift-tests.log"
+      - name: Archivia per iPhone e verifica metadati
+        script: |
+          #!/bin/bash
+          set -euo pipefail
+          [[ "${PROJECT_BUILD_NUMBER:-}" =~ ^[0-9]+$ ]] || { echo "PROJECT_BUILD_NUMBER non valido"; exit 1; }
+          build_number="$((1000 + PROJECT_BUILD_NUMBER))"
+          xcodebuild archive -project ios/DiarioBimbi.xcodeproj -scheme DiarioBimbi -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$CM_BUILD_OUTPUT_DIR/DiarioBimbi.xcarchive" \
+            CURRENT_PROJECT_VERSION="$build_number" CODE_SIGNING_ALLOWED=NO | tee "$CM_BUILD_OUTPUT_DIR/ios-archive.log"
+          app="$CM_BUILD_OUTPUT_DIR/DiarioBimbi.xcarchive/Products/Applications/DiarioBimbi.app"
+          plutil -lint "$app/Info.plist"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = "$APP_BUNDLE_ID"
+          test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = "$build_number"
+          test "$(plutil -extract ITSAppUsesNonExemptEncryption raw "$app/Info.plist")" = "false"
+          test -s "$app/Assets.car"
+      - name: Firma e invia a TestFlight
+        script: |
+          #!/bin/bash
+          set -euo pipefail
+          umask 077
+          work=$(mktemp -d "${TMPDIR:-/tmp}/diario-sign.XXXXXX")
+          trap 'rm -rf "$work"' EXIT
+          team=$(printf '%s' "$APPLE_TEAM_ID" | tr -d '[:space:]')
+          kid=$(printf '%s' "$ASC_KEY_ID" | tr -d '[:space:]')
+          issuer=$(printf '%s' "$ASC_ISSUER_ID" | tr -d '[:space:]')
+          key="$work/AuthKey_$kid.p8"
+          printf '%s\n' "$ASC_PRIVATE_KEY" | tr -d '\r' > "$key"
+          unset ASC_PRIVATE_KEY APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID
+          opts="$work/ExportOptions.plist"
+          plutil -create xml1 "$opts"
+          plutil -insert teamID -string "$team" "$opts"
+          plutil -insert method -string app-store-connect "$opts"
+          plutil -insert destination -string upload "$opts"
+          plutil -insert signingStyle -string automatic "$opts"
+          plutil -insert manageAppVersionAndBuildNumber -bool NO "$opts"
+          plutil -lint "$opts"
+          xcodebuild -exportArchive -archivePath "$CM_BUILD_OUTPUT_DIR/DiarioBimbi.xcarchive" -exportOptionsPlist "$opts" -exportPath "$work/export" -allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$kid" -authenticationKeyIssuerID "$issuer"
+          echo "Build $((1000 + PROJECT_BUILD_NUMBER)) inviata. Attendere elaborazione Apple TestFlight."
+    artifacts:
+      - $CM_BUILD_OUTPUT_DIR/*.log

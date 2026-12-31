@@ -37,6 +37,7 @@ label{font-size:14px;font-weight:700}textarea{width:100%;margin-top:7px;border:1
 <div class="cal" id="cal"></div>
 </section>
 <section class="card summary"><b id="summary"></b><span>Le registrazioni restano memorizzate su questo dispositivo.</span></section>
+<section class="card summary"><button type="button" class="save" id="backupExport">Esporta storico per Diario Bimbi</button><p class="privacy">Il file contiene dati personali. Salvalo in File e importalo nell’app iOS, senza cancellare questo diario.</p></section>
 <div class="privacy">🔒 Nessun account · nessun cloud · nessun dato del bambino inviato online</div>
 </main>
 <dialog id="dlg"><form id="form">
@@ -52,9 +53,23 @@ const load=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){re
 function render(){let data=load(),y=view.getFullYear(),m=view.getMonth(),first=new Date(y,m,1),off=(first.getDay()+6)%7,start=new Date(y,m,1-off),total=0,today=new Date();cal.innerHTML="";title.textContent=new Intl.DateTimeFormat("it-IT",{month:"long",year:"numeric"}).format(view);
 for(let i=0;i<42;i++){let d=new Date(start);d.setDate(start.getDate()+i);let e=data[key(d)]||{count:0},b=document.createElement("button");if(d.getMonth()==m)total+=e.count||0;b.className="day"+(d.getMonth()!=m?" other":"")+(d.toDateString()==today.toDateString()?" today":"");let icons=e.count?`<div class="poop">${"💩".repeat(Math.min(e.count,5))}${e.count>5?"…":""}</div>`:"";b.innerHTML=`<div class="num">${d.getDate()}</div>${e.count?`<div class="badge">${e.count}</div>`:""}${icons}`;b.onclick=()=>openDay(d);cal.appendChild(b)}summary.textContent=`${total} ${total===1?"cacca":"cacche"} questo mese`}
 function openDay(d){let data=load(),e=data[key(d)]||{count:0,note:""};selected=key(d);n=e.count||0;count.textContent=n;note.value=e.note||"";dateTitle.textContent=new Intl.DateTimeFormat("it-IT",{weekday:"long",day:"numeric",month:"long"}).format(d);dlg.showModal()}
-prev.onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);render()};next.onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);render()};plus.onclick=()=>{n++;count.textContent=n};minus.onclick=()=>{n=Math.max(0,n-1);count.textContent=n};close.onclick=()=>dlg.close();
+prev.onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);render()};next.onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);render()};plus.onclick=()=>{n++;count.textContent=n};minus.onclick=()=>{n=Math.max(0,n-1);count.textContent=n};document.querySelector("#close").onclick=()=>dlg.close();
 form.onsubmit=e=>{e.preventDefault();let data=load();if(n===0&&!note.value.trim())delete data[selected];else data[selected]={count:n,note:note.value.trim()};save(data);dlg.close();render()};
 clear.onclick=()=>{let data=load();delete data[selected];save(data);dlg.close();render()};
+document.querySelector("#backupExport").addEventListener("click",async()=>{
+  try {
+    const raw=localStorage.getItem(KEY);
+    if(raw===null){alert("Nessuna registrazione trovata in questo dispositivo. Apri il diario originale che contiene lo storico.");return}
+    const days=JSON.parse(raw);
+    if(!days||Array.isArray(days)||typeof days!=="object")throw new Error("Formato non valido");
+    const file=new File([JSON.stringify({format:KEY,days},null,2)],"DiarioCacca-storico.json",{type:"application/json"});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      try{await navigator.share({files:[file],title:"Backup privato DiarioCacca"});return}catch(e){if(e.name==="AbortError")return}
+    }
+    const url=URL.createObjectURL(file),a=document.createElement("a");
+    a.href=url;a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+  }catch(e){alert("Esportazione non riuscita. Non cancellare i dati dell'app.")}
+});
 if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js");render();
 </script>
 </body></html>
