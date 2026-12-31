@@ -148,6 +148,9 @@ struct SettingsView: View {
                 }
                 Button { editingProfile=nil; profileName=""; showAdd=true } label: { Label("Aggiungi profilo",systemImage:"plus.circle") }
             }
+            Section("Famiglia") {
+                NavigationLink { FamilySettingsView() } label: { Label("Condivisione familiare", systemImage: "person.2.fill") }
+            }
             Section {
                 Toggle("Mostra scala di Bristol",isOn:Binding(get:{store.data.showBristol},set:{ value in store.change{$0.showBristol=value} }))
             } header: { Text("Dettagli della cacca") } footer: { Text("Facoltativa: anche quando attiva puoi registrare senza indicare il tipo. I dati già inseriti rimangono salvati.") }
@@ -177,12 +180,12 @@ struct SettingsView: View {
                     catch { store.errorMessage=error.localizedDescription }
                 } label: { Label("Esporta backup JSON",systemImage:"square.and.arrow.up") }
                 Button { importing=true } label: { Label("Importa diario / backup",systemImage:"square.and.arrow.down") }
-                Text("I dati restano sul dispositivo. Per condividere lo storico puoi esportare manualmente un backup. Il file contiene dati personali: conservalo in un luogo privato.").font(.caption).foregroundStyle(.secondary)
+                Text("I dati restano sul dispositivo salvo per i profili condivisi volontariamente tramite iCloud. Puoi esportare manualmente un backup. Il file contiene dati personali: conservalo in un luogo privato.").font(.caption).foregroundStyle(.secondary)
                 Text("Per il vecchio DiarioCacca usa il suo file JSON (conteggi e note). Prima di confermare l'importazione vedrai il riepilogo. Crea e seleziona il profilo a cui appartengono i dati.").font(.caption).foregroundStyle(.secondary)
             } header: { Text("Backup e trasferimento") }
             Section("Informazioni") {
-                LabeledContent("Versione",value:"1.0")
-                Text("Nessuna pubblicità, account, tracker o servizio esterno. Diario personale, non strumento diagnostico.").font(.caption).foregroundStyle(.secondary)
+                LabeledContent("Versione",value:"1.1")
+                Text("Nessuna pubblicità o tracker. iCloud facoltativo per la famiglia. Diario personale, non strumento diagnostico.").font(.caption).foregroundStyle(.secondary)
             }
         }
         .navigationTitle("Impostazioni")

@@ -58,21 +58,26 @@ final class DiaryStore: ObservableObject {
     func quickAdd(_ kind: EventKind, day: Date) -> Bool {
         guard let profile else { errorMessage = "Crea prima un profilo."; return false }
         let current = Calendar.current.isDateInToday(day)
-        let event = DiaryEvent(profileID:profile.id,day:DayKey.make(day),time:current ? DayKey.time(Date()) : nil,kind:kind)
+        let event = DiaryEvent(profileID:profile.id,day:DayKey.make(day),time:current ? DayKey.time(Date()) : nil,kind:kind,registeredBy:data.familyAuthor)
         return change { $0.events.append(event) }
     }
     @discardableResult
     func update(_ event: DiaryEvent) -> Bool {
         change { data in
             if let i = data.events.firstIndex(where:{ $0.id == event.id }) { data.events[i] = event }
-            else { data.events.append(event) }
+            else { var added = event; added.registeredBy = data.familyAuthor; data.events.append(added) }
         }
     }
-    func remove(_ event: DiaryEvent) { change { $0.events.removeAll { $0.id == event.id } } }
+    func remove(_ event: DiaryEvent) {
+        guard data.events.first(where: { $0.id == event.id }) == event else {
+            errorMessage = "Registrazione modificata da un altro dispositivo. Controllala prima di eliminarla."; return
+        }
+        change { $0.events.removeAll { $0.id == event.id } }
+    }
     func backup() throws -> Data {
         guard !blocked else { throw DiaryError.readOnly }
         let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted,.sortedKeys]
-        return try encoder.encode(data)
+        return try encoder.encode(data.portableBackup())
     }
     func previewImport(_ bytes: Data, profileID: UUID?) throws -> ImportSummary {
         guard !blocked else { throw DiaryError.readOnly }

@@ -63,7 +63,9 @@ struct DiaryView: View {
             Image(systemName:"person.crop.circle.fill").font(.system(size:33)).foregroundStyle(accent)
             VStack(alignment:.leading,spacing:2) {
                 Text(store.profile?.name ?? "Nessun profilo").font(.title3.bold())
-                Text("Diario personale").font(.caption).foregroundStyle(.secondary)
+                if let id = store.profile?.id, store.data.links.contains(where: { $0.profileID == id }) {
+                    Label("Diario familiare", systemImage: "person.2.fill").font(.caption).foregroundStyle(.secondary)
+                } else { Text("Diario personale").font(.caption).foregroundStyle(.secondary) }
             }
             Spacer()
             Menu {
@@ -195,6 +197,7 @@ struct DiaryView: View {
                         VStack(alignment:.leading,spacing:3) {
                             Text(event.kind.title + (event.count>1 ? " ×\(event.count)" : "")).font(.subheadline.weight(.semibold))
                             Text(event.time ?? (event.legacy ? "Importata · orario non registrato" : "Orario non indicato")).font(.caption).foregroundStyle(.secondary)
+                            if let author = event.registeredBy { Text("Da: " + author).font(.caption2).foregroundStyle(.secondary) }
                             if !event.note.isEmpty { Text(event.note).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
                         }.frame(maxWidth:.infinity,alignment:.leading)
                     }.buttonStyle(.plain)
@@ -214,11 +217,13 @@ struct EventEditor: View {
     @EnvironmentObject var store: DiaryStore
     @Environment(\.dismiss) var dismiss
     @State var event: DiaryEvent
+    let original: DiaryEvent
+    @State private var existed = false
     @State private var details = false
     @State private var hasTime = false
     @State private var clock = Date()
     private let bristolLabels = ["Palline dure separate","Allungata e grumosa","Allungata con crepe","Morbida e liscia","Pezzi morbidi","Pastosa","Liquida"]
-    init(event: DiaryEvent) { _event = State(initialValue:event) }
+    init(event: DiaryEvent) { original = event; _event = State(initialValue:event) }
     var body: some View {
         NavigationStack {
             Form {
@@ -264,11 +269,16 @@ struct EventEditor: View {
                 ToolbarItem(placement:.confirmationAction) {
                     Button("Salva") {
                         event.time = hasTime ? DayKey.time(clock) : nil
+                        let current = store.data.events.first(where: { $0.id == original.id })
+                        guard existed ? current == original : current == nil else {
+                            store.errorMessage = "Questa registrazione è cambiata. Chiudi e riaprila prima di modificarla."; return
+                        }
                         if store.update(event) { dismiss() }
                     }.disabled(event.kind == .note && event.note.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
                 }
             }
             .onAppear {
+                existed = store.data.events.contains(where: { $0.id == original.id })
                 details = event.bristol != nil || event.quantity != nil || event.difficulty != nil || event.assistance != nil
                 hasTime = event.time != nil
                 if let time=event.time {

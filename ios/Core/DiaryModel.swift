@@ -101,6 +101,7 @@ struct DiaryEvent: Codable, Identifiable, Equatable {
     var difficulty: String? = nil
     var assistance: String? = nil
     var legacy: Bool = false
+    var registeredBy: String? = nil
     var detailLines: [String] {
         var lines: [String] = []
         if let bristol { lines.append("Bristol: tipo \(bristol)") }
@@ -122,6 +123,13 @@ struct DiaryData: Codable, Equatable {
     var reminderEnabled = false
     var reminderHour = 20
     var reminderMinute = 0
+    var familyLinks: [FamilyLink]? = nil
+    var familyAuthor: String? = nil
+
+    var links: [FamilyLink] { familyLinks ?? [] }
+    func portableBackup() -> Self {
+        var copy = self; copy.familyLinks = nil; copy.familyAuthor = nil; return copy
+    }
 
     func validate() throws {
         guard schemaVersion == 1, Set(profiles.map(\.id)).count == profiles.count,
@@ -132,10 +140,14 @@ struct DiaryData: Codable, Equatable {
               selectedProfileID == nil || profiles.contains(where: { $0.id == selectedProfileID })
         else { throw DiaryError.invalidFile }
         let profileIDs = Set(profiles.map(\.id))
+        guard Set(links.map(\.profileID)).count == links.count,
+              links.allSatisfy({ profileIDs.contains($0.profileID) && !$0.account.isEmpty && !$0.zoneName.isEmpty && !$0.ownerName.isEmpty && ($0.baseline == nil || $0.baseline?.profile.id == $0.profileID) }),
+              familyAuthor.map({ $0.count <= 40 }) ?? true else { throw DiaryError.invalidFile }
+        for link in links { try link.baseline?.validate() }
         for e in events {
             guard !e.id.isEmpty, e.id.count <= 200, profileIDs.contains(e.profileID),
                   DayKey.date(e.day) != nil, e.time.map(DayKey.validTime) ?? true,
-                  (1...10000).contains(e.count), e.note.count <= 100000,
+                  (1...10000).contains(e.count), e.note.count <= 100000, e.registeredBy.map({ $0.count <= 40 }) ?? true,
                   e.bristol.map({ (1...7).contains($0) && e.kind == .bowel }) ?? true
             else { throw DiaryError.invalidFile }
         }
